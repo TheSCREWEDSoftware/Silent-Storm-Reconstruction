@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Silent Storm — Item Catalog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#16181a; --panel:#1f2225; --line:#2f3337; --text:#d9d4c7; --dim:#8d8a80; --accent:#c8a250; --accent2:#7f9a5e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 "Segoe UI", Tahoma, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#121315; border-bottom:1px solid var(--line); padding:10px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font:600 17px/1 Georgia, serif; letter-spacing:.06em; margin:0 12px 0 0; color:var(--accent); text-transform:uppercase; }
+  input[type=search] { background:var(--panel); border:1px solid var(--line); color:var(--text); padding:6px 10px; border-radius:3px; width:220px; }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; }
+  .tab, .btn { background:var(--panel); border:1px solid var(--line); color:var(--dim); padding:5px 10px; border-radius:3px; cursor:pointer; font-size:13px; }
+  .tab.on, .btn.on { color:#111; background:var(--accent); border-color:var(--accent); }
+  .tab small { opacity:.7; margin-left:4px; }
+  .spacer { flex:1; }
+  main { padding:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:10px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:8px; cursor:pointer; display:flex; flex-direction:column; gap:6px; }
+  .card:hover { border-color:var(--accent); }
+  .card .icon { background:#0e0f10 repeating-linear-gradient(0deg, transparent 0 31px, #1a1c1e 31px 32px), repeating-linear-gradient(90deg, transparent 0 31px, #1a1c1e 31px 32px); border:1px solid #272a2d; display:flex; align-items:center; justify-content:center; min-height:72px; }
+  .card canvas { image-rendering:auto; max-width:100%; }
+  .card .nm { font-weight:600; }
+  .card .st { color:var(--dim); font-size:12px; }
+  table { border-collapse:collapse; width:100%; background:var(--panel); }
+  th, td { border-bottom:1px solid var(--line); padding:5px 8px; text-align:left; white-space:nowrap; }
+  th { position:sticky; top:52px; background:#26292c; color:var(--accent); cursor:pointer; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  tr:hover td { background:#262a2d; cursor:pointer; }
+  td canvas { vertical-align:middle; }
+  #detail { position:fixed; inset:0; background:rgba(0,0,0,.72); display:none; align-items:center; justify-content:center; z-index:10; }
+  #detail.on { display:flex; }
+  .dlg { background:var(--panel); border:1px solid var(--line); width:min(980px, 96vw); max-height:94vh; overflow:auto; display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); }
+  .dlg .view { background:#0c0d0e; position:relative; min-height:420px; }
+  .dlg .view canvas { width:100%; height:100%; display:block; cursor:grab; }
+  .dlg .info { padding:16px 18px; }
+  .dlg h2 { margin:0 0 4px; font:600 20px Georgia, serif; color:var(--accent); }
+  .dlg .sub { color:var(--dim); margin-bottom:12px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:10px 0; }
+  .kv div:nth-child(odd) { color:var(--dim); }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+  .viewbar { position:absolute; left:8px; top:8px; display:flex; gap:4px; }
+  .close { float:right; }
+  .note { color:var(--dim); font-size:12px; margin-top:16px; }
+  footer { color:var(--dim); font-size:12px; padding:20px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Silent Storm · Items</h1>
+  <input type="search" id="q" placeholder="Search name…">
+  <div class="tabs" id="tabs"></div>
+  <span class="spacer"></span>
+  <button class="btn on" id="vGrid">Grid</button>
+  <button class="btn" id="vTable">Weapons table</button>
+</header>
+<main id="main"></main>
+<footer id="foot"></footer>
+<div id="detail"><div class="dlg">
+  <div class="view"><canvas id="big"></canvas>
+    <div class="viewbar"><button class="btn on" id="camGame">Game camera</button><button class="btn" id="camOrbit">Orbit</button></div>
+  </div>
+  <div class="info"><button class="btn close" id="close">✕</button><div id="info"></div></div>
+</div></div>
+<script src="data.js"></script>
+<script>
+"use strict";
+const D = window.SS_DATA;
+if (!D) document.body.innerHTML = "<p style='padding:20px'>data.js is missing — run <code>python ssasset.py catalog &lt;game folder&gt; &lt;this folder&gt;</code>.</p>";
+
+// ------------------------------------------------------------------------------------------------
+// tiny WebGL renderer (Z-up world, engine camera conventions from Main/Camera.cpp / UIWrap.cpp)
+// ------------------------------------------------------------------------------------------------
+function b64(s, Type) { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Type(u.buffer); }
+const VS = `attribute vec3 p; attribute vec3 n; attribute vec2 t; uniform mat4 M; varying vec3 vn; varying vec2 vt;
+void main(){ vn = n; vt = t; gl_Position = M * vec4(p, 1.0); }`;
+const FS = `precision mediump float; varying vec3 vn; varying vec2 vt; uniform sampler2D tex; uniform vec3 L; uniform float hasTex;
+void main(){ vec4 c = hasTex > 0.5 ? texture2D(tex, vt) : vec4(0.6,0.6,0.58,1.0); if (c.a < 0.5) discard;
+  float d = max(dot(normalize(vn), L), 0.0); gl_FragColor = vec4(c.rgb * (0.62 + 0.55 * d), 1.0); }`;
+
+class Renderer {
+  constructor(canvas) {
+    const gl = this.gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: false });
+    if (!gl) throw new Error("WebGL not available");
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const pr = this.pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
+    this.loc = { p: gl.getAttribLocation(pr, "p"), n: gl.getAttribLocation(pr, "n"), t: gl.getAttribLocation(pr, "t"),
+                 M: gl.getUniformLocation(pr, "M"), L: gl.getUniformLocation(pr, "L"), hasTex: gl.getUniformLocation(pr, "hasTex") };
+    gl.enable(gl.DEPTH_TEST);
+    this.meshes = {}; this.textures = {};
+  }
+  mesh(id) {
+    if (this.meshes[id] !== undefined) return this.meshes[id];
+    const m = D.meshes[id]; if (!m) return (this.meshes[id] = null);
+    const gl = this.gl, buf = (data, target) => { const b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; };
+    const pos = b64(m.p, Float32Array), idx = b64(m.i, Uint16Array);
+    let lo = [1e9,1e9,1e9], hi = [-1e9,-1e9,-1e9];
+    for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i+k]); hi[k] = Math.max(hi[k], pos[i+k]); }
+    return (this.meshes[id] = { p: buf(pos, gl.ARRAY_BUFFER), n: buf(b64(m.n, Float32Array), gl.ARRAY_BUFFER), t: buf(b64(m.t, Float32Array), gl.ARRAY_BUFFER),
+      i: buf(idx, gl.ELEMENT_ARRAY_BUFFER), count: idx.length, lo, hi, raw: m });
+  }
+  texture(id) {
+    if (!id || !D.textures[id]) return Promise.resolve(null);
+    if (this.textures[id]) return this.textures[id];
+    const gl = this.gl;
+    return (this.textures[id] = new Promise(res => {
+      const img = new Image();
+      img.onload = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        const pot = (img.width & (img.width - 1)) === 0 && (img.height & (img.height - 1)) === 0;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, pot ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, pot ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        res(t); };
+      img.onerror = () => res(null); img.src = D.textures[id];
+    }));
+  }
+  draw(mesh, tex, M, light, w, h) {
+    const gl = this.gl, l = this.loc;
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!mesh) return;
+    gl.uniformMatrix4fv(l.M, false, M); gl.uniform3fv(l.L, light); gl.uniform1f(l.hasTex, tex ? 1 : 0);
+    if (tex) gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (const [a, b, sz] of [[l.p, mesh.p, 3], [l.n, mesh.n, 3], [l.t, mesh.t, 2]]) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, sz, gl.FLOAT, false, 0, 0); }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.i); gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+}
+
+// camera basis: q = Rz(yaw) * Rx(pitch) * Ry(roll); local +Y = forward, +Z = up (Main/Camera.cpp)
+function basis(yaw, pitch, roll) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+  const rot = v => { let [x, y, z] = v; [x, z] = [x * cr + z * sr, -x * sr + z * cr]; [y, z] = [y * cp - z * sp, y * sp + z * cp]; [x, y] = [x * cy - y * sy, x * sy + y * cy]; return [x, y, z]; };
+  return { right: rot([1,0,0]), fwd: rot([0,1,0]), up: rot([0,0,1]) };
+}
+// clip matrix (column-major) for an engine camera; sx/sy scale the full-screen projection to a centre crop
+function cameraMatrix(eye, B, fovX, aspect, sx, sy) {
+  const w = 1 / Math.tan(fovX * Math.PI / 360), h = w / aspect, n = 0.02, f = 300, q = f / (f - n);
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const R = B.right, U = B.up, F = B.fwd;
+  const rows = [ [R[0]*w*sx, R[1]*w*sx, R[2]*w*sx, -dot(R, eye)*w*sx],
+                 [U[0]*h*sy, U[1]*h*sy, U[2]*h*sy, -dot(U, eye)*h*sy],
+                 [F[0]*q, F[1]*q, F[2]*q, -dot(F, eye)*q - q*n],
+                 [F[0], F[1], F[2], -dot(F, eye)] ];
+  const m = new Float32Array(16); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) m[c*4 + r] = rows[r][c]; return m;
+}
+const CELL = 32, ICON_SCALE = 2;
+function iconMatrix(cam, cw, ch) {
+  const [ax, ay, az, dist, yaw, pitch, roll, fov] = cam, B = basis(yaw, pitch, roll);
+  const eye = [ax - B.fwd[0]*dist, ay - B.fwd[1]*dist, az - B.fwd[2]*dist];
+  // retail UI items: full-screen 1024x768 projection (FOV-X 60), the item window is its centre crop
+  return { M: cameraMatrix(eye, B, fov || 60, 768/1024, 1024/cw, 768/ch), light: norm([-B.fwd[0] + B.up[0]*0.6 - B.right[0]*0.3, -B.fwd[1] + B.up[1]*0.6 - B.right[1]*0.3, -B.fwd[2] + B.up[2]*0.6 - B.right[2]*0.3]) };
+}
+function norm(v) { const l = Math.hypot(...v) || 1; return v.map(x => x / l); }
+
+const glCanvas = document.createElement("canvas");
+let R = null; try { R = new Renderer(glCanvas); } catch (e) { console.warn(e); }
+
+async function renderIcon(item, kind) {
+  const cam = item.cameras && (item.cameras[kind] || item.cameras.normal);
+  const cw = item.size[0] * CELL, ch = item.size[1] * CELL;
+  const out = document.createElement("canvas"); out.width = cw * ICON_SCALE; out.height = ch * ICON_SCALE;
+  out.style.width = cw + "px"; out.style.height = ch + "px";
+  if (!R || !cam || !item.mesh) return out;
+  const mesh = R.mesh(item.mesh), tex = await R.texture(item.texture);
+  glCanvas.width = out.width; glCanvas.height = out.height;
+  const { M, light } = iconMatrix(cam, cw, ch);
+  R.draw(mesh, tex, M, light, out.width, out.height);
+  out.getContext("2d").drawImage(glCanvas, 0, 0);
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------
+// UI
+// ------------------------------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const state = { type: "All", q: "", view: "grid", sort: null, desc: false };
+const items = D ? D.items : [];
+const fmtRange = r => r ? (r[0] === r[1] ? "" + r[0] : r[0] + "–" + r[1]) : "";
+const kg = g => g ? (g / 1000).toFixed(2) : "";
+
+function types() {
+  const c = {}; items.forEach(i => c[i.type] = (c[i.type] || 0) + 1);
+  const order = ["Pistol", "SMG", "Rifle", "MG", "Heavy machine-gun", "Rocket Launchers", "Ray weapon", "PK weapon"];
+  const rank = t => { const k = order.indexOf(t); return k < 0 ? 100 : k; };
+  return [["All", items.length], ...Object.entries(c).sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1])];
+}
+function filtered() {
+  const q = state.q.toLowerCase();
+  return items.filter(i => (state.type === "All" || i.type === state.type) && (!q || i.name.toLowerCase().includes(q) || (i.key || "").toLowerCase().includes(q)));
+}
+function statLine(i) {
+  if (i.weapon) { const w = i.weapon; return [w.damage && "DMG " + fmtRange(w.damage), w.range && "RNG " + w.range, w.snapAP && "Snap " + w.snapAP, w.mag && "Mag " + w.mag].filter(Boolean).join(" · "); }
+  if (i.melee) return "DMG " + fmtRange(i.melee.damage) + " · AP " + fmtRange(i.melee.ap);
+  if (i.grenade) return "Blast " + fmtRange(i.grenade.wave) + " · r " + i.grenade.radius;
+  if (i.clip) return i.clip.rounds + " rds · " + i.clip.ammo;
+  return kg(i.weight) ? kg(i.weight) + " kg" : "";
+}
+
+let renderToken = 0;
+async function fillIcons(list, token) {
+  for (const [el, item, kind] of list) {
+    if (token !== renderToken) return;
+    el.replaceChildren(await renderIcon(item, kind));
+    if (list.indexOf(el) % 12 === 0) await new Promise(r => setTimeout(r));
+  }
+}
+function render() {
+  $("tabs").replaceChildren(...types().map(([t, n]) => { const b = document.createElement("button"); b.className = "tab" + (t === state.type ? " on" : ""); b.innerHTML = `${t}<small>${n}</small>`; b.onclick = () => { state.type = t; render(); }; return b; }));
+  $("vGrid").classList.toggle("on", state.view === "grid"); $("vTable").classList.toggle("on", state.view === "table");
+  const token = ++renderToken, jobs = [], main = $("main");
+  if (state.view === "grid") {
+    const g = document.createElement("div"); g.className = "grid";
+    for (const i of filtered()) {
+      const c = document.createElement("div"); c.className = "card"; c.onclick = () => openDetail(i);
+      const ic = document.createElement("div"); ic.className = "icon"; jobs.push([ic, i, "normal"]);
+      c.append(ic); c.insertAdjacentHTML("beforeend", `<div class="nm"></div><div class="st"></div>`);
+      c.querySelector(".nm").textContent = i.name; c.querySelector(".st").textContent = i.type + (statLine(i) ? " · " + statLine(i) : "");
+      g.append(c);
+    }
+    main.replaceChildren(g);
+  } else {
+    const cols = [["", null], ["Name", i => i.name], ["Type", i => i.type], ["DMG", i => i.weapon && i.weapon.damage ? i.weapon.damage[0] : null, i => fmtRange(i.weapon && i.weapon.damage)],
+      ["RNG", i => i.weapon && i.weapon.range], ["Snap AP", i => i.weapon && i.weapon.snapAP], ["Aim AP", i => i.weapon && i.weapon.aimAP],
+      ["Burst", i => i.weapon && i.weapon.burst, i => (i.weapon && i.weapon.burst) || ""], ["RoF", i => i.weapon && i.weapon.rof || null],
+      ["Mag", i => i.weapon && i.weapon.mag], ["Ammo", i => i.weapon && i.weapon.ammo], ["Reload", i => i.weapon && i.weapon.reloadAP], ["kg", i => i.weight || null, i => kg(i.weight)]];
+    let list = filtered().filter(i => i.weapon);
+    if (state.sort !== null && cols[state.sort][1]) { const f = cols[state.sort][1]; list.sort((a, b) => { const x = f(a), y = f(b); return (x == null) - (y == null) || (x < y ? -1 : x > y ? 1 : 0) * (state.desc ? -1 : 1); }); }
+    const t = document.createElement("table"), hr = t.insertRow();
+    cols.forEach(([h], k) => { const th = document.createElement("th"); th.textContent = h + (state.sort === k ? (state.desc ? " ▾" : " ▴") : ""); if (k > 2) th.className = "num"; th.onclick = () => { state.desc = state.sort === k ? !state.desc : false; state.sort = k; render(); }; hr.append(th); });
+    for (const i of list) {
+      const tr = t.insertRow(); tr.onclick = () => openDetail(i);
+      cols.forEach(([h, f, show], k) => { const td = tr.insertCell(); if (k === 0) { jobs.push([td, i, "normal"]); return; } const v = show ? show(i) : f(i); td.textContent = v == null ? "" : v; if (k > 2) td.className = "num"; });
+    }
+    main.replaceChildren(list.length ? t : Object.assign(document.createElement("p"), { textContent: "No weapons in this category." }));
+  }
+  $("foot").textContent = `${items.length} items · ${Object.keys(D.meshes).length} meshes · ${Object.keys(D.textures).length} textures · generated ${D.generated} by ssasset.py`;
+  fillIcons(jobs, token);
+}
+
+// detail view
+const big = $("big"); let BR = null, cur = null, mode = "game", orbit = { yaw: 0.6, pitch: 0.35, dist: 1 };
+function openDetail(i) {
+  cur = i; mode = i.cameras ? "game" : "orbit";
+  $("detail").classList.add("on");
+  const m = R && i.mesh ? R.mesh(i.mesh) : null;
+  if (m) { const s = Math.hypot(m.hi[0]-m.lo[0], m.hi[1]-m.lo[1], m.hi[2]-m.lo[2]); orbit = { yaw: 0.6, pitch: 0.35, dist: Math.max(s * 1.6, 0.05) }; }
+  const kv = [];
+  const add = (k, v) => { if (v !== undefined && v !== null && v !== "" && v !== 0) kv.push([k, v]); };
+  add("Inventory size", i.size.join(" × ")); add("Weight", i.weight ? kg(i.weight) + " kg" : "");
+  if (i.weapon) { const w = i.weapon; add("Damage", fmtRange(w.damage)); add("Range", w.range); add("Snap shot AP", w.snapAP); add("Aimed shot AP", w.aimAP); add("Burst", w.burst ? w.burst + " (AP = soldier's max AP ÷ rate of fire)" : ""); add("Rate of fire", w.rof); add("Magazine", w.mag); add("Ammo", w.ammo); add("Reload AP", w.reloadAP); add("Weapon type", w.weaponType); add("Scope", w.scope ? "yes" : ""); }
+  if (i.melee) { add("Damage", fmtRange(i.melee.damage)); add("AP", fmtRange(i.melee.ap)); add("Throwing", i.melee.throwing ? "yes" : ""); }
+  if (i.grenade) { add("Blast damage", fmtRange(i.grenade.wave)); add("Blast radius", i.grenade.radius); add("Fragments", i.grenade.fragments); add("Fragment damage", fmtRange(i.grenade.fragmentDamage)); }
+  if (i.clip) { add("Rounds", i.clip.rounds); add("Ammo", i.clip.ammo); }
+  add("Mesh / texture id", (i.mesh || "–") + " / " + (i.texture || "–")); add("Database key", i.key);
+  $("info").innerHTML = `<h2></h2><div class="sub"></div><div class="kv"></div><p class="desc"></p>
+    <div class="row"><button class="btn" id="pngN">Icon PNG</button><button class="btn" id="pngS">Hand-slot PNG</button><button class="btn" id="objE">OBJ</button></div>
+    <div class="note">Icons are rendered with the item's own camera from game.db, the way the game draws inventory items (1024×768 projection, centre crop, ${CELL}px cells). Drag to rotate in orbit mode, wheel to zoom.</div>`;
+  $("info").querySelector("h2").textContent = i.name; $("info").querySelector(".sub").textContent = i.type;
+  $("info").querySelector(".desc").textContent = i.desc || "";
+  $("info").querySelector(".kv").replaceChildren(...kv.flatMap(([k, v]) => [Object.assign(document.createElement("div"), { textContent: k }), Object.assign(document.createElement("div"), { textContent: v })]));
+  $("pngN").onclick = () => downloadIcon(i, "normal"); $("pngS").onclick = () => downloadIcon(i, "slot"); $("objE").onclick = () => downloadObj(i);
+  setMode(mode);
+}
+function setMode(m) { mode = m; $("camGame").classList.toggle("on", m === "game"); $("camOrbit").classList.toggle("on", m === "orbit"); drawBig(); }
+async function drawBig() {
+  if (!cur) return;
+  if (!BR) { try { BR = new Renderer(big); } catch (e) { return; } }
+  const rect = big.getBoundingClientRect(), W = big.width = Math.max(1, rect.width * devicePixelRatio | 0), H = big.height = Math.max(1, rect.height * devicePixelRatio | 0);
+  const mesh = cur.mesh ? BR.mesh(cur.mesh) : null, tex = await BR.texture(cur.texture);
+  let M, light;
+  if (mode === "game" && cur.cameras) {
+    const cam = cur.cameras.normal || Object.values(cur.cameras)[0];
+    const cw = cur.size[0] * CELL, ch = cur.size[1] * CELL, fit = Math.min(W / cw, H / ch);
+    ({ M, light } = iconMatrix(cam, W / fit, H / fit));
+  } else if (mesh) {
+    const c = [0, 1, 2].map(k => (mesh.lo[k] + mesh.hi[k]) / 2), B = basis(orbit.yaw, -orbit.pitch, 0);
+    const eye = [c[0] - B.fwd[0]*orbit.dist, c[1] - B.fwd[1]*orbit.dist, c[2] - B.fwd[2]*orbit.dist];
+    M = cameraMatrix(eye, B, 45, H / W, 1, 1); light = norm([-B.fwd[0] + 0.3, -B.fwd[1] + 0.2, -B.fwd[2] + 0.8]);
+  }
+  BR.draw(mesh, tex, M, light, W, H);
+}
+let drag = null;
+big.addEventListener("mousedown", e => { if (mode !== "orbit") setMode("orbit"); drag = [e.clientX, e.clientY]; });
+addEventListener("mouseup", () => drag = null);
+addEventListener("mousemove", e => { if (!drag) return; orbit.yaw -= (e.clientX - drag[0]) * 0.01; orbit.pitch = Math.max(-1.5, Math.min(1.5, orbit.pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; drawBig(); });
+big.addEventListener("wheel", e => { e.preventDefault(); if (mode !== "orbit") setMode("orbit"); orbit.dist *= e.deltaY > 0 ? 1.12 : 0.89; drawBig(); }, { passive: false });
+$("camGame").onclick = () => setMode("game"); $("camOrbit").onclick = () => setMode("orbit");
+$("close").onclick = () => $("detail").classList.remove("on");
+$("detail").onclick = e => { if (e.target.id === "detail") $("detail").classList.remove("on"); };
+addEventListener("keydown", e => { if (e.key === "Escape") $("detail").classList.remove("on"); });
+addEventListener("resize", () => { if ($("detail").classList.contains("on")) drawBig(); });
+
+function save(name, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+async function downloadIcon(i, kind) { const c = await renderIcon(i, kind); c.toBlob(b => save((i.key || i.id) + "_" + kind + ".png", b)); }
+function downloadObj(i) {
+  const m = D.meshes[i.mesh]; if (!m) return;
+  const p = b64(m.p, Float32Array), n = b64(m.n, Float32Array), t = b64(m.t, Float32Array), idx = b64(m.i, Uint16Array);
+  const L = ["# " + i.name + " — Silent Storm, exported by ssasset viewer (Z-up converted to Y-up)"];
+  for (let k = 0; k < p.length; k += 3) L.push(`v ${p[k]} ${p[k+2]} ${-p[k+1]}`);
+  for (let k = 0; k < t.length; k += 2) L.push(`vt ${t[k]} ${1 - t[k+1]}`);
+  for (let k = 0; k < n.length; k += 3) L.push(`vn ${n[k]} ${n[k+2]} ${-n[k+1]}`);
+  for (let k = 0; k < idx.length; k += 3) { const f = [idx[k]+1, idx[k+1]+1, idx[k+2]+1].map(v => `${v}/${v}/${v}`); L.push("f " + f.join(" ")); }
+  save((i.key || i.id) + ".obj", new Blob([L.join("\n")], { type: "text/plain" }));
+  if (D.textures[i.texture]) fetch(D.textures[i.texture]).then(r => r.blob()).then(b => save((i.key || i.id) + ".png", b));
+}
+
+$("q").oninput = e => { state.q = e.target.value; render(); };
+$("vGrid").onclick = () => { state.view = "grid"; render(); };
+$("vTable").onclick = () => { state.view = "table"; render(); };
+if (D) render();
+</script>
+</body>
+</html>
