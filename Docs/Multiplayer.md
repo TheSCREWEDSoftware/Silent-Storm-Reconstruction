@@ -14,6 +14,9 @@ level, tick **AI** for computer squads, keep map `4412` (or type `4413` / `4414`
 Everyone needs the **same `Game.exe` build, `game.db` and active mods** — the handshake refuses
 anything else.
 
+> **Only play with people you trust.** Turns travel as save-game snapshots that your game loads;
+> the save loader was never designed to resist deliberately malformed data.
+
 1. Open the console with `~` (it unlocks automatically once you are in a session; before that,
    use the retail unlock: add `wirbelwind` to `cfg\autoexec.cfg`, or type it in the console).
 2. Everyone: `mp_name YourName`
@@ -65,8 +68,9 @@ passes (new turn *or* interrupt) to a team whose `nNetOwner` is another peer, an
 (`!IsActionExecuted && !IsSequence && IsPlayerTurn`), the holder writes a full snapshot with
 `CICSaveFile` (the same stream as `restart.sav`) and broadcasts it. The owner loads it with
 `CICLoadFile` and becomes the holder; the others load it and watch. AI squads are simulated by
-whoever holds the match. If a peer drops, the holder takes its squad over; if the session is lost
-the match continues as local hotseat. A match with ≥2 parties is always turn-based
+whoever holds the match. If a peer drops, the holder takes its squad over; if the peer drops *during
+its own turn* the host resumes from the last state it received (that turn's moves are lost); if the
+session is lost the match continues as local hotseat. A match with ≥2 parties is always turn-based
 (`IsTBSRealTimeModePossible` forbids real time when `nPartiesAdded > 1`), so turns are discrete.
 
 ## Phase 4 — live PvP (design, next steps)

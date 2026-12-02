@@ -25,6 +25,7 @@ static bool bMatch = false;			// a networked match is running
 static bool bHolding = false;		// this machine simulates the match right now
 static bool bTransferPending = false;	// snapshot save/send queued
 static unsigned int nSeq = 0;		// last snapshot sequence sent/applied
+static int nCurrentHolder = N_NO_HOLDER;	// peer simulating the match right now (as far as we know)
 static DWORD dwLastWaitNote = 0;
 static wstring wsWaitingFor;
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -88,6 +89,7 @@ void CICMpSendSnapshot::Exec()
 	w.Bytes( &file[0], (int)file.size() );
 	Send( N_BROADCAST, MSG_SNAPSHOT, data );
 	bHolding = false;
+	nCurrentHolder = nNewHolder;
 	if ( nNewHolder != N_NO_HOLDER )
 	{
 		wsWaitingFor = FromUtf8( GetPeerName( nNewHolder ) );
@@ -110,6 +112,7 @@ void CICMpSnapshotLoaded::Exec()
 {
 	bMatch = true;
 	bHolding = ( nHolder == GetLocalID() );
+	nCurrentHolder = nHolder;
 	dwLastWaitNote = GetTickCount();
 	if ( nHolder == N_NO_HOLDER )
 	{
@@ -170,6 +173,7 @@ static void OnMatchStart( const SMessage &msg )
 	bMatch = true;
 	bHolding = false;
 	nSeq = 0;
+	nCurrentHolder = N_HOST_PEER;
 	wsWaitingFor = FromUtf8( GetPeerName( N_HOST_PEER ) );
 	ShowMessage( L"The host started a match -- waiting for your turn." );
 }
@@ -179,8 +183,20 @@ static void OnPeerLeft( const SMessage &msg )
 	if ( !bMatch )
 		return;
 	if ( !IsConnected() )
+	{
 		EndNetMatch( L"network: session lost -- the match continues as local hotseat on the machine that held it" );
-	// a client left: the holder reassigns its teams when control reaches them (OnMissionStep)
+		return;
+	}
+	// the peer simulating the match dropped mid-turn: its copy is gone, so the host resumes from the
+	// last state it has (that turn's moves are lost) and takes the team over (OnMissionStep)
+	if ( IsHost() && msg.nFrom == nCurrentHolder && !bHolding )
+	{
+		bHolding = true;
+		bTransferPending = false;
+		nCurrentHolder = GetLocalID();
+		ShowMessage( FromUtf8( GetPeerName( msg.nFrom ) ) + L" left during their turn -- continuing from the last received state." );
+	}
+	// otherwise the holder reassigns the departed peer's teams when control reaches them
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 static void StepWaitNote()
@@ -222,15 +238,27 @@ void OnHostMatchStarting()
 	bHolding = true;
 	bTransferPending = false;
 	nSeq = 0;
+	nCurrentHolder = GetLocalID();
 	Send( N_BROADCAST, MSG_MATCH_START, vector<unsigned char>() );
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 bool IsNetMatch() { return bMatch; }
 bool IsWaitingForRemote() { return bMatch && ( !bHolding || bTransferPending ); }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-bool ShouldSuppressPlayerSwitch( NGame::IPlayerTracker *pPlayer )
+bool ShouldSuppressPlayerSwitch( NGame::IMission *pMission, NGame::IPlayerTracker *pPlayer )
 {
-	return bMatch && pPlayer && pPlayer->GetGlobalPlayer() && pPlayer->GetGlobalPlayer()->nNetOwner >= 0;
+	if ( !bMatch || !pMission || !pPlayer || !pPlayer->GetGlobalPlayer() || pPlayer->GetGlobalPlayer()->nNetOwner < 0 )
+		return false;
+	if ( pPlayer->GetGlobalPlayer()->nNetOwner != GetLocalID() )
+		return true;
+	// count the human teams this PC plays: the curtain only matters between two of them
+	vector< CPtr<NGame::IPlayerTracker> > players;
+	pMission->GetPlayers( &players );
+	int nLocalHumans = 0;
+	for ( int i = 0; i < (int)players.size(); ++i )
+		if ( !players[i]->IsAIPlayer() && players[i]->GetGlobalPlayer() && players[i]->GetGlobalPlayer()->nNetOwner == GetLocalID() )
+			++nLocalHumans;
+	return nLocalHumans <= 1;
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void OnMissionStep( NGame::IMission *pMission )

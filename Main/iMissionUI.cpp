@@ -1231,7 +1231,7 @@ bool CMissionUI::Update( const STime &sTime, NGScene::I2DGameView *pView )
 		!pMission->GetActivePlayer()->IsAIPlayer() && pLastActivePlayer != pMission->GetActivePlayer() )
 	{
 		// screwed: networked teams play on their own screens -- no hotseat curtain
-		if ( !NMP::ShouldSuppressPlayerSwitch( pMission->GetActivePlayer() ) )
+		if ( !NMP::ShouldSuppressPlayerSwitch( pMission, pMission->GetActivePlayer() ) )
 			pPlayerSwitchUI->Show();
 		pLastActivePlayer = pMission->GetActivePlayer();
 	}

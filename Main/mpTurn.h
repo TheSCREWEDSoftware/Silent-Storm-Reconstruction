@@ -35,8 +35,9 @@ void OnHostMatchStarting();
 bool IsNetMatch();
 // true while another peer holds the match: gameplay input must be ignored
 bool IsWaitingForRemote();
-// the hotseat "next player" curtain is pointless for networked teams
-bool ShouldSuppressPlayerSwitch( NGame::IPlayerTracker *pPlayer );
+// the hotseat "next player" curtain: skip it for teams played on another PC and when this PC plays
+// a single team (keep it between two local hotseat teams on the same PC)
+bool ShouldSuppressPlayerSwitch( NGame::IMission *pMission, NGame::IPlayerTracker *pPlayer );
 // called every CMission::GameStep: hands the match over when control passes to a remote team
 void OnMissionStep( NGame::IMission *pMission );
 // called once when the hotseat match is decided (fewer than two teams can fight)
