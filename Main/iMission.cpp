@@ -1271,10 +1271,19 @@ void CMission::GameStep()
 	// player trackers can still fight, independently of which player owns the turn.
 	if ( !bLoseSignalSended && playersSet.size() > 1 )
 	{
-		int nPlayersLeft = 0;
+		// screwed: count surviving SIDES -- co-op teammates (same non-zero nCoopTeam) form one side;
+		// with no co-op teams this is the retail per-player count
+		vector<int> sidesLeft;
 		for ( int i = 0; i < playersSet.size(); ++i )
-			if ( !playersSet[i]->IsPlayerLoser() )
-				++nPlayersLeft;
+		{
+			if ( playersSet[i]->IsPlayerLoser() )
+				continue;
+			NRPG::CGlobalPlayer *pGlobal = playersSet[i]->GetGlobalPlayer();
+			int nSide = ( pGlobal && pGlobal->nCoopTeam > 0 ) ? 1000 + pGlobal->nCoopTeam : i;
+			if ( find( sidesLeft.begin(), sidesLeft.end(), nSide ) == sidesLeft.end() )
+				sidesLeft.push_back( nSide );
+		}
+		int nPlayersLeft = sidesLeft.size();
 		if ( nPlayersLeft < 2 )
 		{
 			bLoseSignalSended = true;

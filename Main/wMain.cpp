@@ -3899,6 +3899,14 @@ NRPG::CGlobalDiplomacy* CWorld::GetDiplomacy() const
 // retail @0x361f60: invalid unit/player -> NEUTRAL (dev said ENEMY); the unit's own player ->
 // ALLY; a DIFFERENT player object with the same scenario id -> ENEMY; else the unit's own
 // diplomacy mask toward the player's scenario id (retail vtbl+0xb0 @0x361690, id<0 -> NEUTRAL).
+// screwed: hotseat co-op -- two distinct players on the same non-zero co-op team are allies
+static bool AreCoopAllies( const IPlayer *pPlayer1, const IPlayer *pPlayer2 )
+{
+	NRPG::CGlobalPlayer *pG1 = pPlayer1->GetGlobalPlayer();
+	NRPG::CGlobalPlayer *pG2 = pPlayer2->GetGlobalPlayer();
+	return pG1 && pG2 && pG1->nCoopTeam > 0 && pG1->nCoopTeam == pG2->nCoopTeam;
+}
+////////////////////////////////////////////////////////////////////////////////////////////////////
 NDb::EDiplomacyState CWorld::GetDiplomacyState( CUnit *pUnit, IPlayer *pPlayer ) const
 {
 	if ( !IsValid( pPlayer ) || !IsValid( pUnit ) )
@@ -3909,7 +3917,7 @@ NDb::EDiplomacyState CWorld::GetDiplomacyState( CUnit *pUnit, IPlayer *pPlayer )
 	if ( pUnitPlayer == pPlayer )
 		return NDb::DS_ALLY;
 	if ( pUnitPlayer->GetScenarioPlayerID() == pPlayer->GetScenarioPlayerID() )
-		return NDb::DS_ENEMY;
+		return AreCoopAllies( pUnitPlayer, pPlayer ) ? NDb::DS_ALLY : NDb::DS_ENEMY;
 	if ( pPlayer->GetScenarioPlayerID() < 0 )
 		return NDb::DS_NEUTRAL;
 	CDynamicCast<NRPG::IUnitMission> pUM( pUnit->GetRPG() );
@@ -3932,7 +3940,7 @@ NDb::EDiplomacyState CWorld::GetDiplomacyState( IPlayer *pPlayer1, IPlayer *pPla
 	if ( ( nID1 < 0 ) || ( nID2 < 0 ) )
 		return NDb::DS_NEUTRAL;
 	if ( nID1 == nID2 )
-		return NDb::DS_ENEMY;
+		return AreCoopAllies( pPlayer1, pPlayer2 ) ? NDb::DS_ALLY : NDb::DS_ENEMY;
 	return GetDiplomacy()->GetDiplomacyState( nID1, nID2 );
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////

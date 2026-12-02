@@ -22,6 +22,7 @@
 #include "wUnitServer.h"
 #include "wInterface.h"
 #include "mpTurn.h"		// screwed: networked hotseat (row owners, match start)
+#include "mpCoop.h"		// screwed: co-op teams (mp_coop)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 namespace NUI
 {
@@ -290,6 +291,7 @@ bool CMultiPlayerInterface::ProcessEvent( const NInput::SEvent &sEvent )
 		// screwed: networked match -- rows map to session peers; must run before empty rows are
 		// erased below so row index == peer id
 		NMP::AssignNetOwners( pGlobalGame );
+		NMP::AssignCoopTeams( pGlobalGame );
 		for ( int i = 0; i < pGlobalGame->players.size(); )
 		{
 			if ( pGlobalGame->players[i]->mercs.empty() )

@@ -345,6 +345,7 @@ set(Main_SRC
   "mpGame.cpp"
   "mpTurn.cpp"
   "mpLive.cpp"
+  "mpCoop.cpp"
   "RPGMerc.cpp"
   "RPGObject.cpp"
   "rpgPerk.cpp"
