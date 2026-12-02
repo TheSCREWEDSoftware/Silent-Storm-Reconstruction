@@ -38,6 +38,11 @@
 #include "iCommonUI.h"
 #include "iMission.h"
 #include "mpTurn.h"			// screwed: networked hotseat (snapshot turn transfer)
+#include "mpLive.h"			// screwed: live-PvP probes (command journal, world checksum)
+#include "mpNet.h"
+#include "..\FileIO\Streams.h"
+#include "..\FileIO\BasicChunk1.h"
+#include "..\Misc\BasicShare.h"
 #include "iLoading.h"		// NGame::SetLoadingImage / ShowLoadingScreen -- per-mission splash before world load
 #include "iInterMission.h"
 #include "iMainMenu.h"		// CICMainMenu -- retail @0x20a850: mission exit with no chapter/global map
@@ -512,8 +517,38 @@ void CMission::Command( NWorld::CCommand *pCmd )
 	bForceUpdateNextFrame = true;
 
 	ASSERT( pCmd );
+	if ( !NMP::IsJournalEnabled() )
+	{
+		pActivePlayer->GetCommander()->Do( pCmd );
+		return;
+	}
+	// screwed: live-PvP probe -- serialize the human command as live play would send it. Hold a
+	// reference across Do() so the command can't be released before it is recorded (journal off =
+	// the untouched retail path above).
+	CObj<NWorld::CCommand> pHold( pCmd );
 	pActivePlayer->GetCommander()->Do( pCmd );
+	CMemoryStream stream;
+	{
+		CStructureSaver sSaver( stream, CStructureSaver::WRITE );
+		sSaver.Add( 1, &pHold );
+		SerializeShared( &sSaver );
+	}
+	NMP::JournalAdd( stream.GetBuffer(), stream.GetSize() );
 }
+////////////////////////////////////////////////////////////////////////////////////////////////////
+// screwed: live-PvP probe -- CRC of the serialized world (no UI, camera or interface state), to
+// compare two machines that loaded the same snapshot and replayed the same commands.
+unsigned int CMission::GetWorldChecksum()
+{
+	CMemoryStream stream;
+	{
+		CStructureSaver sSaver( stream, CStructureSaver::WRITE );
+		sSaver.Add( 1, &pWorld );
+		SerializeShared( &sSaver );
+	}
+	return NMP::CRC32( stream.GetBuffer(), stream.GetSize() );
+}
+static CPtr<CMission> pChecksumMission;	// the mission stepped last (console target)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // retail CMissionBase::DoEvent @0x1a2fa0 (events channel) + the dev-extra update latch (like Command)
 void CMission::DoEvent( NWorld::CCommand *pCmd )
@@ -1252,6 +1287,7 @@ void CMission::GameStep()
 	}
 	// screwed: networked match -- hand the world to the peer whose team now has control
 	NMP::OnMissionStep( this );
+	pChecksumMission = this;
 
 	if ( !bLoseSignalSended && ( bScenarioGameOver || pActivePlayer->IsPlayerLoser() ) )
 	{
@@ -3403,7 +3439,17 @@ static void CommandStartScenarioZone( const string &szID, const vector<wstring> 
 		csSystem << CC_RED << "Error : " << CC_GREY << " scenario " << szScenarioName << " not found" << endl;
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
+static void CommandWorldChecksum( const string &szID, const vector<wstring> &paramsSet, void *pContext )
+{
+	if ( !IsValid( pChecksumMission ) )
+	{
+		csSystem << "mp_checksum: no mission running" << endl;
+		return;
+	}
+	csSystem << "world checksum: " << NStr::Format( "%08x", pChecksumMission->GetWorldChecksum() ) << endl;
+}
 START_REGISTER(iMission)
+	REGISTER_CMD( "mp_checksum", CommandWorldChecksum )
 	REGISTER_CMD( "map", CommandStartMission )
 	REGISTER_CMD( "template", CommandStartMissionByTemplateID )
 	REGISTER_CMD( "zone", CommandStartScenarioZone )

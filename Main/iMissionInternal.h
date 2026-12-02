@@ -283,6 +283,7 @@ public:
 
 	// dev-extra bForceUpdateNextFrame latch on top of the retail base Command/DoEvent bodies
 	void Command( NWorld::CCommand *pCmd );
+	unsigned int GetWorldChecksum();	// screwed: live-PvP probe (CRC of the serialized world)
 	void Command( NWorld::CUnit *pUnit, NWorld::CCmd *pCmd, bool bInstantly = true );
 	void DoEvent( NWorld::CCommand *pCmd );
 
