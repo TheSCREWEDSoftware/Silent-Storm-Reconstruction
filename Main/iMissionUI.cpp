@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "mpTurn.h"
 #include "GView.h"
 #include "G2DView.h"
 #include "Transform.h"
@@ -1229,7 +1230,9 @@ bool CMissionUI::Update( const STime &sTime, NGScene::I2DGameView *pView )
 	if ( !pMission->IsSetupMode() && players.size() > 1 &&
 		!pMission->GetActivePlayer()->IsAIPlayer() && pLastActivePlayer != pMission->GetActivePlayer() )
 	{
-		pPlayerSwitchUI->Show();
+		// screwed: networked teams play on their own screens -- no hotseat curtain
+		if ( !NMP::ShouldSuppressPlayerSwitch( pMission->GetActivePlayer() ) )
+			pPlayerSwitchUI->Show();
 		pLastActivePlayer = pMission->GetActivePlayer();
 	}
 	if ( pMission->CountSelected() != 1 )

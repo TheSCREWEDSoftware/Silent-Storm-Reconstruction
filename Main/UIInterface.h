@@ -125,6 +125,7 @@ public:
 	bool IsMouseCover() const { return true; };
 
 	bool ProcessEvent( const NInput::SEvent &eEvent );
+	bool ProcessConsoleEvent( const NInput::SEvent &eEvent );	// screwed: console toggle/input only
 	bool ProcessMessage( const SEvent &sEvent );
 	void UpdateCursor();
 	void Step( const STime &sTime );

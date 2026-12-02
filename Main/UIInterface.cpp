@@ -16,6 +16,7 @@
 #include "UICommCtrls.h"
 #include "Console.h"
 #include "..\MiscDll\Commands.h"   // REGISTER_CMD ("wirbelwind" console unlock)
+#include "mpNet.h"                  // screwed: NMP::IsActive -- a network session unlocks the console (chat)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 namespace NUI
 {
@@ -501,21 +502,29 @@ START_REGISTER(UIInterface)
 	REGISTER_CMD( "wirbelwind", UnlockConsole )
 FINISH_REGISTER
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-bool CInterface::ProcessEvent( const NInput::SEvent &eEvent )
+// screwed: the console toggle + console input alone (used while a networked match is waiting
+// for another peer, so chat keeps working while gameplay input is blocked)
+bool CInterface::ProcessConsoleEvent( const NInput::SEvent &eEvent )
 {
-	int nVirtualKey;
-	bool bRet = false;
-
 	if ( cmdConsole.ProcessEvent( eEvent ) )
 	{
 		// retail @0x71C0CB: locked console still consumes the toggle event
-		if ( bEnableConsole )
+		// screwed: a network session unlocks it too -- it is the chat line (say <text>)
+		if ( bEnableConsole || NMP::IsActive() )
 			// v1.2 0x71c654..0x71c67b toggles visibility directly. The older
 			// sliding path leaves a hidden console above the screen in saves.
 			pConsole->ShowWindow( pConsole->GetStyle( STYLE_VISIBLE ) ? SWTYPE_HIDE : SWTYPE_SHOW );
 		return true;
 	}
-	if ( pConsole->ProcessEvent( eEvent ) )
+	return pConsole->ProcessEvent( eEvent );
+}
+////////////////////////////////////////////////////////////////////////////////////////////////////
+bool CInterface::ProcessEvent( const NInput::SEvent &eEvent )
+{
+	int nVirtualKey;
+	bool bRet = false;
+
+	if ( ProcessConsoleEvent( eEvent ) )
 		return true;
 
 	// retail @0x31c090: div-then-mul at x87 double precision, fistp RC=truncate (NOT round-to-nearest)

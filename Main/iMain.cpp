@@ -20,6 +20,7 @@
 #include "GResource.h"
 #include "iLoading.h"   // NGame::ShowLoadingScreen / TermLoadingScreen -- loading-screen lifecycle on the load path
 #include "mpGame.h"     // screwed: NMP::GameStep -- network session pump
+#include "mpTurn.h"     // screwed: NMP::IsNetMatch -- no quickload in a networked match
 #include "ModManager.h" // CModManager -- retail saves carry the active-mod list in the header (CICLoad/CICSave)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void DumpMemoryStats() {}
@@ -441,7 +442,13 @@ static void ProcessStandardEvents( const NInput::SEvent &eEvent )
 	else if ( cWireframe.ProcessEvent( eEvent ) )
 		NGScene::SetWireframe( bWireFrame = !bWireFrame );
 	else if ( cLoad.ProcessEvent( eEvent ) )
-		Command( new NMainLoop::CICLoad( GetQuickSaveSlot( true ) ) );
+	{
+		// screwed: a quickload would fork a networked match from the other peers
+		if ( NMP::IsNetMatch() )
+			csGame << L"Loading is disabled during a network match." << endl;
+		else
+			Command( new NMainLoop::CICLoad( GetQuickSaveSlot( true ) ) );
+	}
 	else if ( cSave.ProcessEvent( eEvent ) )
 		Command( new NMainLoop::CICSave( GetQuickSaveSlot( false ) ) );
 	else if ( cScreenShot.ProcessEvent( eEvent ) )

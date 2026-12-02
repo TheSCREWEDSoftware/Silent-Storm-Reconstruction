@@ -98,12 +98,15 @@ public:
 	CObj<CStore> pStore;			// retail +0x28, save tag 3: the per-player vendor stock model (RPGStore.h)
 	bool bAIPlayer = false;			// retail +0x54, save tag 8: AI-controlled player flag (retail ctor @0x29a7c0 clears it)
 	int nMoney = 0;		// the player's cash (release: read by the Player*Money script bindings)
+	// screwed: network multiplayer -- the session peer (NMP) whose machine plays this team; -1 =
+	// local / hotseat. Save tag 100 (outside the retail range): retail saves load it as -1.
+	int nNetOwner = -1;
 	// (the Jan03 transient storeItemsList is GONE -- the store stock lives on pStore->itemsSet,
 	// serialized at tag 3 like retail; wMain.cpp's store flow operates on it directly.)
 	// Retail tag table 1:1 (CGlobalPlayer::operator& @0x29cba0): 2=deployData, 3=pStore, 4=pSide,
 	// 5=mercs, 6=totalMercs, 7=zoneMercs, 8=bAIPlayer, 9=nMoney.
 	// (Previous dev table was 2=pSide,3=mercs,4=totalMercs,5=deployData,6=storeItemsList,7=nMoney.)
-	ZEND int operator&( CStructureSaver &f ) { f.Add(2,&deployData); f.Add(3,&pStore); f.Add(4,&pSide); f.Add(5,&mercs); f.Add(6,&totalMercs); f.Add(7,&zoneMercs); f.Add(8,&bAIPlayer); f.Add(9,&nMoney); return 0; }
+	ZEND int operator&( CStructureSaver &f ) { f.Add(2,&deployData); f.Add(3,&pStore); f.Add(4,&pSide); f.Add(5,&mercs); f.Add(6,&totalMercs); f.Add(7,&zoneMercs); f.Add(8,&bAIPlayer); f.Add(9,&nMoney); f.Add(100,&nNetOwner); return 0; }
 	//
 private:
 	int GetPlayerSkill( NDb::ESkillType skill, float fGroupCoeff, NRPG::CUnit **ppUnit );

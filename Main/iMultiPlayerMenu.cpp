@@ -21,6 +21,7 @@
 #include "wMain.h"
 #include "wUnitServer.h"
 #include "wInterface.h"
+#include "mpTurn.h"		// screwed: networked hotseat (row owners, match start)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 namespace NUI
 {
@@ -176,7 +177,7 @@ bool CMultiPlayerUI::ProcessMessage( const SEvent &sEvent )
 			pMission->GetPlayers( &players );
 			for ( int i = 0; i < players.size(); ++i )
 				playerLines.push_back( new CPlayerLine( sEvent.pLoader->GetControl( NStr::Format( "player%d", i ) ),
-					NStr::Format( L"Player #%d", i ), pMission, players[i] ) );
+					NMP::GetHotseatRowName( i, NStr::Format( L"Player #%d", i ) ), pMission, players[i] ) );
 			break;
 		}
 	case EVENT_TEMPLATELOADCOMPLETE:
@@ -286,6 +287,9 @@ bool CMultiPlayerInterface::ProcessEvent( const NInput::SEvent &sEvent )
 	if ( bindPlay.ProcessEvent( sEvent ) )
 	{
 		NMainLoop::GetSaveManager()->ClearSlot( NMainLoop::S_SLOT_ACTIVE );
+		// screwed: networked match -- rows map to session peers; must run before empty rows are
+		// erased below so row index == peer id
+		NMP::AssignNetOwners( pGlobalGame );
 		for ( int i = 0; i < pGlobalGame->players.size(); )
 		{
 			if ( pGlobalGame->players[i]->mercs.empty() )
@@ -296,7 +300,10 @@ bool CMultiPlayerInterface::ProcessEvent( const NInput::SEvent &sEvent )
 			for ( int j = 0; j < pGlobalGame->players[i]->mercs.size(); ++j )
 				pGlobalGame->players[i]->mercs[j]->SetXPLevel( pMenuUI->GetTechLevel() );
 		if ( !pGlobalGame->players.empty() )
+		{
+			NMP::OnHostMatchStarting();
 			NMainLoop::Command( new CICBeginMission( pMenuUI->GetTemplate(), -1, vector<string>(), pGlobalGame, 0 ) );
+		}
 		return true;
 	}
 	if ( bindWeapons.ProcessEvent( sEvent ) )
@@ -320,6 +327,8 @@ bool CMultiPlayerInterface::ProcessEvent( const NInput::SEvent &sEvent )
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void CICMultiPlayer::Exec()
 {
+	if ( !NMP::CanOpenHotseatSetup() )
+		return;
 	CMultiPlayerInterface *pRes = new CMultiPlayerInterface();
 	pRes->Initialize();
 	PushInterface( pRes );

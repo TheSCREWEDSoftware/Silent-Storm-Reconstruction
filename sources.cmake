@@ -343,6 +343,7 @@ set(Main_SRC
   "iMultiPlayerMenu.cpp"
   "mpNet.cpp"
   "mpGame.cpp"
+  "mpTurn.cpp"
   "RPGMerc.cpp"
   "RPGObject.cpp"
   "rpgPerk.cpp"

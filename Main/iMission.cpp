@@ -37,6 +37,7 @@
 #include "Interface.h"
 #include "iCommonUI.h"
 #include "iMission.h"
+#include "mpTurn.h"			// screwed: networked hotseat (snapshot turn transfer)
 #include "iLoading.h"		// NGame::SetLoadingImage / ShowLoadingScreen -- per-mission splash before world load
 #include "iInterMission.h"
 #include "iMainMenu.h"		// CICMainMenu -- retail @0x20a850: mission exit with no chapter/global map
@@ -1245,8 +1246,12 @@ void CMission::GameStep()
 			CObj<NGScene::CScreenshotTexture> pScreenshot = new NGScene::CScreenshotTexture;
 			pScreenshot->Generate( false );
 			NMainLoop::Command( new NGame::CICLoseMenu( -1, pScreenshot ) );
+			// screwed: networked match -- ship the final state so every peer sees the result
+			NMP::OnMatchDecided( this );
 		}
 	}
+	// screwed: networked match -- hand the world to the peer whose team now has control
+	NMP::OnMissionStep( this );
 
 	if ( !bLoseSignalSended && ( bScenarioGameOver || pActivePlayer->IsPlayerLoser() ) )
 	{
@@ -1521,7 +1526,20 @@ bool CMission::ProcessEvent( const NInput::SEvent &sEvent )
 	}
 	else if ( bindLoadMenu.ProcessEvent( sEvent ) )
 	{
+		// screwed: loading a local save in a networked match would fork it from the other peers
+		if ( NMP::IsNetMatch() )
+		{
+			csGame << L"Loading is disabled during a network match." << endl;
+			return true;
+		}
 		NMainLoop::Command( new CICSaveLoadMenu( LOAD, 0, bCanSave ) );
+		return true;
+	}
+	// screwed: while another peer holds a networked match, this machine only watches. Keep the
+	// console (chat) and the menu binds above; swallow every gameplay/UI input.
+	if ( NMP::IsWaitingForRemote() && sEvent.mMessage.cType != NInput::CT_TIME )
+	{
+		pInterface->ProcessConsoleEvent( sEvent );
 		return true;
 	}
 	// Retail @0x202400: the UI/console (CInterface::ProcessEvent) gets the event AFTER the
