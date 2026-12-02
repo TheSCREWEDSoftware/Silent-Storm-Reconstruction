@@ -22,6 +22,7 @@
 #include "iCustomGameMenu.h"   // NGame::CICCustomGameMenu (the custom-game / mods-browser screen)
 #include "iOptionsMenu.h"
 #include "iCreditsScreen.h"
+#include "iMultiPlayerMenu.h"   // NGame::CICMultiPlayer (screwed: main-menu entry for multiplayer)
 #include "..\Misc\StrProc.h"
 #include "..\MiscDll\Commands.h"
 #include "..\Input\Bind.h"
@@ -94,7 +95,8 @@ private:
 	CObj<CHoverButton> pOptions;
 	CObj<CHoverButton> pCredits;
 	CObj<CHoverButton> pQuit;
-	ZEND int operator&( CStructureSaver &f ) { f.Add(1,(CWindow*)this); f.Add(2,&pLogo); f.Add(3,&pButtonsLine1); f.Add(4,&pButtonsLine2); f.Add(5,&pTutorial); f.Add(6,&pCampaign); f.Add(7,&pCustomGame); f.Add(8,&pLoadGame); f.Add(9,&pOptions); f.Add(10,&pCredits); f.Add(11,&pQuit); return 0; }
+	CObj<CHoverButton> pMultiplayer;
+	ZEND int operator&( CStructureSaver &f ) { f.Add(1,(CWindow*)this); f.Add(2,&pLogo); f.Add(3,&pButtonsLine1); f.Add(4,&pButtonsLine2); f.Add(5,&pTutorial); f.Add(6,&pCampaign); f.Add(7,&pCustomGame); f.Add(8,&pLoadGame); f.Add(9,&pOptions); f.Add(10,&pCredits); f.Add(11,&pQuit); f.Add(12,&pMultiplayer); return 0; }
 public:
 	CMainMenuUI() {}
 	CMainMenuUI( const SWindowInfo &sInfo );
@@ -130,6 +132,10 @@ bool CMainMenuUI::ProcessMessage( const SEvent &sEvent )
 			pCustomGame = pButtonsLine1->AddHoverButton( "customgame", 0x4dc0, GetDBString( 0x2b79 ) + GetDBString( 0x4dc1 ), GetDBString( 0x2b7a ) + GetDBString( 0x4dc1 ), GetDBString( 0x43bb ) + GetDBString( 0x4dc1 ) );
 			pLoadGame   = pButtonsLine1->AddHoverButton( "loadgame",   0x4bea, GetDBString( 0x2b79 ) + GetDBString( 0x2a97 ), GetDBString( 0x2b7a ) + GetDBString( 0x2a97 ), GetDBString( 0x43bb ) + GetDBString( 0x2a97 ) );
 
+			// screwed: expose the hidden hotseat/multiplayer screen (retail only reachable via the
+			// "wirbelwind" console unlock + "multiplayer" command). No localized DB string exists for
+			// the caption, so the per-state markup is combined with a literal. Tooltip -1 = none.
+			pMultiplayer = pButtonsLine2->AddHoverButton( "mpmenu", -1, GetDBString( 0x2b79 ) + L"Multiplayer", GetDBString( 0x2b7a ) + L"Multiplayer", GetDBString( 0x43bb ) + L"Multiplayer" );
 			pOptions    = pButtonsLine2->AddHoverButton( "options",    0x4beb, GetDBString( 0x2b79 ) + GetDBString( 0x2a98 ), GetDBString( 0x2b7a ) + GetDBString( 0x2a98 ), GetDBString( 0x43bb ) + GetDBString( 0x2a98 ) );
 			pCredits    = pButtonsLine2->AddHoverButton( "credits",    0x4bee, GetDBString( 0x2b79 ) + GetDBString( 0x2a99 ), GetDBString( 0x2b7a ) + GetDBString( 0x2a99 ), GetDBString( 0x43bb ) + GetDBString( 0x2a99 ) );
 			pQuit       = pButtonsLine2->AddHoverButton( "quit",       0x4bec, GetDBString( 0x2b79 ) + GetDBString( 0x2a9a ), GetDBString( 0x2b7a ) + GetDBString( 0x2a9a ), GetDBString( 0x43bb ) + GetDBString( 0x2a9a ) );
@@ -161,7 +167,7 @@ class CMainMenuInterface: public CRenderBaseInterface
 {
 	OBJECT_BASIC_METHODS(CMainMenuInterface);
 private:
-	NInput::CBind bindTutorial, bindCampaign, bindCustomGame, bindLoadGame, bindOptions, bindCredits, bindQuitGame;
+	NInput::CBind bindTutorial, bindCampaign, bindCustomGame, bindLoadGame, bindOptions, bindCredits, bindQuitGame, bindMultiplayer;
 
 	ZDATA_(CRenderBaseInterface)
 	STime sAutoPlayTime = 0;
@@ -182,7 +188,7 @@ public:
 // CMainMenuInterface
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 CMainMenuInterface::CMainMenuInterface():
-	bindTutorial( "tutorial" ), bindCampaign( "campaign" ), bindCustomGame( "customgame" ), bindLoadGame( "loadgame" ), bindOptions( "options" ), bindCredits( "credits" ), bindQuitGame( "quit" )
+	bindTutorial( "tutorial" ), bindCampaign( "campaign" ), bindCustomGame( "customgame" ), bindLoadGame( "loadgame" ), bindOptions( "options" ), bindCredits( "credits" ), bindQuitGame( "quit" ), bindMultiplayer( "mpmenu" )
 {
 }
 ////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -243,6 +249,11 @@ bool CMainMenuInterface::ProcessEvent( const NInput::SEvent &sEvent )
 	{
 		// Retail v1.2 0x5f8064: main-menu loading never offers a Save tab.
 		NMainLoop::Command( new NGame::CICSaveLoadMenu( NGame::LOAD, 0, false ) );
+		return true;
+	}
+	else if ( bindMultiplayer.ProcessEvent( sEvent ) )
+	{
+		NMainLoop::Command( new CICMultiPlayer() );
 		return true;
 	}
 	else if ( bindOptions.ProcessEvent( sEvent ) )

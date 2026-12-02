@@ -183,6 +183,10 @@ bool CMultiPlayerUI::ProcessMessage( const SEvent &sEvent )
 		pMapName = GetUIWindow<CEdit>( this, "map" );
 		pMapName->SetMode( CEdit::NUMERIC );
 		pMapName->SetTextFormat( GetDBString( 20958 ) );
+		// screwed: pre-fill the first known hotseat map (4412; 4413/4414 also exist) so "Next" is
+		// usable without knowing the template ids.
+		if ( pMapName->GetText().empty() )
+			pMapName->SetText( L"4412" );
 		pTechLevel = GetUIWindow<CText>( this, "techlevel" );
 		ChangeTechLevel( 0 );
 		break;
