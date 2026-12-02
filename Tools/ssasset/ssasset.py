@@ -132,7 +132,7 @@ def cmd_unpack(g, a):
     wanted = a.res or g.packages()
     names_by_pkg = {}
     if a.convert:
-        for pkg, table in (("Textures", "Textures"), ("Geometries", "Geometries")):
+        for pkg, table in (("Textures", "Textures"), ("LRTextures", "Textures"), ("Geometries", "Geometries")):
             if pkg in wanted:
                 names_by_pkg[pkg] = {r["ID"]: r.get("UserName") for r in g.db[table].rows()}
     for name in wanted:
