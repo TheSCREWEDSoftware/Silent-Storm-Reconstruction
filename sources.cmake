@@ -341,6 +341,8 @@ set(Main_SRC
   "iShowObjectives.cpp"
   "iSpecialView.cpp"
   "iMultiPlayerMenu.cpp"
+  "mpNet.cpp"
+  "mpGame.cpp"
   "RPGMerc.cpp"
   "RPGObject.cpp"
   "rpgPerk.cpp"

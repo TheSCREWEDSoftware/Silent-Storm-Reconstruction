@@ -19,6 +19,7 @@
 #include "iInterMission.h"
 #include "GResource.h"
 #include "iLoading.h"   // NGame::ShowLoadingScreen / TermLoadingScreen -- loading-screen lifecycle on the load path
+#include "mpGame.h"     // screwed: NMP::GameStep -- network session pump
 #include "ModManager.h" // CModManager -- retail saves carry the active-mod list in the header (CICLoad/CICSave)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void DumpMemoryStats() {}
@@ -475,6 +476,9 @@ bool StepApp( bool bActive, bool bSetGamma, bool bInput )
 		NGfx::CheckBackBufferSize();
 	bAppIsActive = bActive;
 	NGfx::SetGamma( bSetGamma );
+	// screwed: pump the multiplayer session every frame (also while the window is inactive, so a
+	// remote player is not timed out while this one is alt-tabbed)
+	NMP::GameStep();
 	if ( !ProcessInterfaceCmds() )
 		return false;
 	ASSERT( IsValid( interfaces.back() ) );

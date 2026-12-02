@@ -190,12 +190,12 @@ s2_module(Input     lib LINK FileIO MiscDll Misc dxguid dinput8)
 s2_module(Script    lib LINK FileIO Input MiscDll Misc)
 s2_module(DBFormat  lib LINK ADOImport FileIO Misc)
 s2_module(Main      lib LINK ADOImport DBFormat FileIO FModSound Input MiscDll Misc Script
-                            lifestudio_shim bink_shim d3d9 dxguid)
+                            lifestudio_shim bink_shim d3d9 dxguid ws2_32)
 # the game
 s2_module(Game win32 WHOLE Main
                      LINK ADOImport DBFormat FileIO FModSound Input MiscDll Misc Script
                           fmod_shim lifestudio_shim bink_shim
-                          dxguid dinput8 odbc32 odbccp32 d3d9 user32 Gdi32)
+                          dxguid dinput8 odbc32 odbccp32 d3d9 user32 Gdi32 ws2_32)
 target_link_options(Game PRIVATE /LARGEADDRESSAWARE)
 add_dependencies(Game ls_implibs)   # the lib/def import libs must exist before Game links
 # tools
